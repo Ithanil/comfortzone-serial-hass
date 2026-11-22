@@ -11,6 +11,10 @@ from .decoder import EX35_CHANNELS, EX35_TEMPERATURE_KEYS
 from .framing import Frame, crc8_maxim
 from .queries import CAPTURED_LAYOUTS, ReadDefinition
 
+# Ordered by the two-bit codes in bank 1 address 0x19.
+OPERATING_MODES = ("idle", "space_heating", "hot_water", "space_heating_and_hot_water")
+COMPRESSOR_STATES = ("stopped", "defrost", "running", "stopping")
+
 
 @dataclass(frozen=True, slots=True)
 class Reading:
@@ -69,6 +73,8 @@ _FIELDS = (
     _Field("total_heat_output_1", "power", 1, 0x358, 4, "W", signed=True),
     _Field("total_heat_output_2", "power", 1, 0x35C, 4, "W", signed=True),
     _Field("compressor_electrical_input", "power", 1, 0x360, 2, "W"),
+    _Field("compressor_cop", "power", 1, 0x364, 2, scale=100),
+    _Field("compressor_electrical_energy", "counters", 5, 0x20, 4, "kWh", 100),
     _Field("compressor_energy", "counters", 5, 0x2C, 4, "kWh", 100),
     _Field("auxiliary_energy", "counters", 5, 0x30, 4, "kWh", 100),
     _Field("hot_water_energy", "counters", 5, 0x34, 4, "kWh", 100),
@@ -78,6 +84,20 @@ _FIELDS = (
     _Field("pump_weekday", "misc", 1, 0x0A, 1, encoding="weekday"),
     _Field("heating_curve", "settings", 0, 0x28D, 1, scale=10),
     _Field("calculated_heating_setting", "settings", 0, 0x28E, 2, "°C", 10, True),
+    # Flow targets at the six outdoor temperatures in the EX35 curve table.
+    *(
+        _Field(key, "settings", 0, 0x29C + 2 * i, 2, "°C", 10, True)
+        for i, key in enumerate(
+            (
+                "heating_curve_at_10c",
+                "heating_curve_at_5c",
+                "heating_curve_at_0c",
+                "heating_curve_at_minus_5c",
+                "heating_curve_at_minus_10c",
+                "heating_curve_at_minus_15c",
+            )
+        )
+    ),
     _Field("hot_water_setpoint", "settings", 0, 0x349, 2, "°C", 10, True),
     _Field("hot_water_hysteresis", "settings", 0, 0x34B, 2, "°C", 10, True),
     _Field("extra_hot_water_setpoint", "settings", 0, 0x3C2, 2, "°C", 10, True),
@@ -97,11 +117,11 @@ _FIELDS = (
         )
         for key, channel in zip(EX35_TEMPERATURE_KEYS, EX35_CHANNELS, strict=True)
     ),
-    # Scope is the whole candidate region, not an asserted field location.
+    _Field("operating_mode", "operation", 1, 0x19, 1, encoding="demand_bits"),
+    _Field("compressor_state", "operation", 1, 0x19, 1, encoding="activity_bits"),
+    # Scope of the remaining placeholders is the whole candidate region.
     # Zero bytes here must never turn into a fabricated "no alarm" reading.
-    _Field("operating_mode", "operation", 1, 0x0F, 44, encoding="unknown"),
     _Field("alarm_flags", "operation", 1, 0x0F, 44, encoding="unknown"),
-    _Field("compressor_state", "operation", 1, 0x0F, 44, encoding="unknown"),
     _Field("compressor_frequency", "operation", 1, 0x2E3, 59, "Hz", encoding="unknown"),
 )
 
@@ -122,6 +142,10 @@ def reading_keys(read: ReadDefinition) -> frozenset[str]:
 def _value(spec: _Field, raw: bytes) -> tuple[int | float | str | None, str]:
     if spec.encoding == "unknown":
         return None, "unknown"
+    if spec.encoding == "demand_bits":
+        return OPERATING_MODES[(raw[0] >> 1) & 3], "decoded"
+    if spec.encoding == "activity_bits":
+        return COMPRESSOR_STATES[(raw[0] >> 4) & 3], "decoded"
     if spec.encoding == "clock":
         hour, minute, second, day, month, year = raw
         try:

@@ -5,8 +5,11 @@
 - HA selects nine individual captured reads. Temperature, power, counters, heating
   settings and hot-water settings are selected by default; calibration, UI identity,
   fan settings and the undecoded compressor response are optional.
-- 27 registered read-only sensor entities (26 enabled by default), 43 with all
-  reads selected (41 enabled). Pump local clock and the undecoded compressor
+- Operating demand and compressor activity (including defrost) from status.
+- Compressor COP and compressor electrical energy from the existing power and
+  counter reads. The heating-settings diagnostics also decode six curve points.
+- 31 registered read-only sensor entities (30 enabled by default), 47 with all
+  reads selected (45 enabled). Pump local clock and the undecoded compressor
   response entity default to disabled; manual entity choices are preserved. Units and
   availability are per field; raw/unknown payloads remain in bounded diagnostics.
   Energy/runtime counters keep ordinary history without assuming reset statistics.
@@ -21,7 +24,7 @@
   whitelisted request definitions and decoders.
 - Field inspection for power, counters, clock, calibration, UI information and
   selected heating/hot-water/fan settings, including overlapping captured windows.
-  Unknown mode/alarm/compressor fields retain raw bytes without guessed values.
+  Unknown alarm and compressor-frequency fields retain raw bytes.
 - Captured EX35 `0b15` temperature profile: 117-byte payload, offset 55 and hot water.
 - All nine EX35 temperature sensors enabled by default with uniform presentation;
   mapping provenance retained in documentation only. A one-time upgrade enables

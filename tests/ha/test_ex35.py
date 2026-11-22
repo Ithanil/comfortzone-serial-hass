@@ -38,7 +38,7 @@ async def test_ex35_polling_sensors_sentinel_freshness_and_unload(
     assert transport.sent == [(temperature_request(), (NETWORK["source_ip"], 4001))]
     registry = er.async_get(hass)
     registered = er.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(registered) == 11
+    assert len(registered) == 13
     enabled = [
         entity
         for entity in registered
@@ -87,7 +87,7 @@ async def test_ex35_polling_sensors_sentinel_freshness_and_unload(
 async def test_ex35_passive_selection_never_sends(hass, udp_endpoint):
     entry = await setup_entry(hass, options=OPTIONS | {"polling_enabled": False})
     receive(entry.runtime_data, datagrams("standalone-reply.hex")[0])
-    assert len(hass.states.async_all("sensor")) == 10
+    assert len(hass.states.async_all("sensor")) == 12
     assert all(
         state.state != STATE_UNAVAILABLE for state in hass.states.async_all("sensor")
     )

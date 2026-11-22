@@ -66,7 +66,7 @@
     },
     "read_queries": {
       "options": {
-        "temperature": "Temperature and pump clock",
+        "temperature": "Temperatures, operating status and pump clock",
         "power": "Power",
         "counters": "Energy and runtime counters",
         "heating_settings": "Heating settings",
@@ -122,6 +122,12 @@
       "compressor_electrical_input": {
         "name": "Compressor electrical input"
       },
+      "compressor_cop": {
+        "name": "Compressor COP"
+      },
+      "compressor_electrical_energy": {
+        "name": "Compressor electrical energy"
+      },
       "compressor_energy": {
         "name": "Compressor energy counter"
       },
@@ -175,6 +181,24 @@
       },
       "ui_hardware_revision_code": {
         "name": "UI hardware revision code"
+      },
+      "operating_mode": {
+        "name": "Operating demand",
+        "state": {
+          "idle": "Idle",
+          "space_heating": "Space heating",
+          "hot_water": "Hot water",
+          "space_heating_and_hot_water": "Space heating and hot water"
+        }
+      },
+      "compressor_state": {
+        "name": "Compressor activity",
+        "state": {
+          "stopped": "Stopped",
+          "defrost": "Defrost",
+          "running": "Running",
+          "stopping": "Stopping"
+        }
       },
       "compressor_response": {
         "name": "Compressor response",

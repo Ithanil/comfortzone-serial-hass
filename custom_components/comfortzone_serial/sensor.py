@@ -25,7 +25,7 @@ from .telemetry.decoder import (
     DecoderProfile,
     temperature_keys,
 )
-from .telemetry.readings import reading_keys
+from .telemetry.readings import COMPRESSOR_STATES, OPERATING_MODES, reading_keys
 
 PARALLEL_UPDATES = 0
 
@@ -70,7 +70,27 @@ SENSORS = (
             # Reset/rollover and energy accounting semantics are not established.
             # Keep the raw counter/history without inventing accumulated statistics.
         )
-        for key in ("compressor_energy", "auxiliary_energy", "hot_water_energy")
+        for key in (
+            "compressor_electrical_energy",
+            "compressor_energy",
+            "auxiliary_energy",
+            "hot_water_energy",
+        )
+    ),
+    _description(
+        "compressor_cop",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+    ),
+    _description(
+        "operating_mode",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(OPERATING_MODES),
+    ),
+    _description(
+        "compressor_state",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(COMPRESSOR_STATES),
     ),
     *(
         _description(

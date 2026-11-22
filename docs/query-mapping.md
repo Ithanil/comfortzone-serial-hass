@@ -1,10 +1,11 @@
 # EX35 read and query mapping
 
-Research checkpoint: 2026-10-26. The Moxa monitor selects query groups;
+Research checkpoint: 2026-11-22. The Moxa monitor selects query groups;
 Home Assistant selects the nine individual reads and exposes their mapped sensors.
 See the [HA guide](home-assistant.md) for defaults, entities and polling.
 All request registers and lengths below occur in the preserved Loggamera cycle.
-Only the temperature read has been exercised standalone on the installation.
+The original standalone bench check used the temperature read. A November
+recording later verified repeated reception of the five default reply layouts.
 
 HA and the monitor poll selected reads sequentially within each cycle. HA defaults
 to 60 seconds between cycle starts, the monitor to 30 seconds; both pause 250 ms
@@ -41,15 +42,24 @@ interpretation. Offsets below are zero-based payload offsets, excluding the
   pattern is `0xffffd54c`, or -10932 as i32. The incident's raw reply was not
   available; negative heat output versus a transient invalid pump calculation
   remains unresolved. No absolute value, clamp or guessed sentinel is applied;
-  exact raw bytes remain in diagnostics. This changes the prior unsigned
-  interpretation only for these two totals.
+  exact raw bytes remain in diagnostics. The November recording had zero negative
+  totals and 142 replies where the two totals differed.
+- **Compressor COP:** power offset 18/u16 LE, divided by 100. In the November
+  EX35 recording all 25,114 samples with positive compressor input matched
+  integer division of 100 times compressor heat output by compressor input. All
+  11,591 zero-input samples encoded zero. The pump includes transient readings
+  up to 175.00 at very low input. Auxiliary heat is excluded.
 - **Counters:** offsets 12, 16, 20 are u32 little-endian compressor, auxiliary
   and hot-water energy counters, divided by 100 for kWh. Offsets 24 and 28
   are u32 compressor/total runtime in minutes. Values: 2644.08, 393.52,
   2177.64 kWh; 98503 and 317186 minutes. The same 32 bytes occur at offset
-  32 in the 64-byte `050000` reply. Counter accounting (input/output and
-  overlap), reset behavior and rollover are not established; do not sum them
-  or treat them as electrical-import measurements without further evidence.
+  32 in the 64-byte `050000` reply. Offset 0/u32 LE divided by 100 is compressor
+  electrical energy in kWh. Across 36,701 matched November intervals this grew
+  by 125.45 kWh versus 125.454 kWh integrated compressor input. Over the same
+  intervals offset 12 grew by 455.70 kWh versus 455.618 kWh integrated compressor
+  heat output, and offset 16 grew by 41.11 kWh versus 41.096 kWh auxiliary output.
+  Hot-water energy overlaps heat production. Counter resets and rollover remain
+  unresolved.
 - **Clock:** temperature/status offsets 0..6: hour, minute, second, day,
   month, year since 2000, weekday (Monday=1). These are binary, not BCD.
   The pump clock has no established timezone; it is not a receive timestamp.
@@ -58,7 +68,12 @@ interpretation. Offsets below are zero-based payload offsets, excluding the
   Capture: 3.0 and 21.0 C. The matching reference settings block starts at
   payload offset 19; the two values also occur in the overlapping `001402`
   reply at the same memory addresses. Do not relabel the latter as measured
-  flow temperature or a user-selected room setpoint.
+  flow temperature or a user-selected room setpoint. Offsets 42 through 53 are
+  six i16 LE curve points in tenths of °C, indexed by outdoor temperature
+  (+10, +5, 0, −5, −10, −15 °C). Each of six observed curve settings had a
+  distinct, repeatable set of six points. Curves 3.0 and 4.0 match all twelve
+  corresponding cells in the German EX35 manual (printed pages 9 and 37).
+  The monitor and HA diagnostics decode these flow targets.
 - **Hot water:** offset 37/i16 LE is the setpoint, 39/i16 the hysteresis,
   158/i16 the extra-hot-water setpoint, all divided by 10; 160/u16 is extra
   duration in minutes. Capture: 50.0 C, 5.0 C, 55.0 C, 180 minutes. The
@@ -83,11 +98,20 @@ unresolved semantics belong in documentation, not confidence badges/defaults.
 
 ## Operation and other unknown bytes
 
-Status bytes 11..54 and the 59-byte compressor reply contain operation data,
-but exact EX35 locations/masks for mode, alarms, compressor state and frequency
-are not established by these captures. Preserve these regions and explicitly
-report the requested interpretations as unknown. In particular, do not assert
-"no alarm" from zero bytes at offsets borrowed from another layout.
+The temperature/status payload contains both enums at offset 21 (bank 1,
+address `0x0019`). Each reading retains the entire source byte, including the
+unassigned bits. Bit 0 is the least significant.
+
+| Field | Bits | Code 0 | Code 1 | Code 2 | Code 3 |
+| --- | --- | --- | --- | --- | --- |
+| Operating demand | 1–2 | Idle | Space heating | Hot water | Space heating and hot water |
+| Compressor activity | 4–5 | Stopped | Defrost | Running | Stopping |
+
+The owner accepted these labels on the strength of the November recording and
+the earlier controller's [1.80 status definitions](https://github.com/timdj/comfortzone_heatpump/blob/d401d5fd141cc05f576462aa2cd9b33359f030ea/comfortzone_decoder_status.cpp#L333-L386).
+The recording has no simultaneous EX35 display labels. Codes describe controller
+demand and activity; electrical draw can persist through a state transition.
+Alarm flags remain unknown across the status region.
 
 The 2.50 reference uses register prefix `0b10`, status length 114 and sensor
 offset 52; ours uses `0b15`, length 117 and offset 55. Its fan/compressor read
@@ -102,7 +126,20 @@ be decoded from the exact overlapping capture layouts; arbitrary new lengths
 or prefixes do not select a decoder. Alarm/event history, refrigeration data
 and advanced controller tuning are outside this work's scope.
 
+In the November status replies, bits 1–2 of offset 21
+agree with bits 2–3 of offset 29 in all 36,706 samples. With mode code 2 stable,
+the hot-water counter rose by 94.43 kWh, equal to the compressor and auxiliary
+heat increments combined. With code 1 stable it rose by zero while production
+increased by 287.18 kWh. Activity code 1 coincided with evaporator warming
+in all 164 bounded episodes (median rise 27.65 °C). The optional compressor
+read did not appear in the November recording.
+
 ## Sources and implementation provenance
+
+- November 3–21, 2026 passive EX35 session `15ccd1a0-32ab-40c8-9249-6f1e8e0ad4b5`,
+  183,531 CRC-valid replies. [Exact frames and provenance](../tests/data/README.md).
+  Accounting comparisons use consecutive samples up to 75 seconds apart and
+  pair the preceding power and status samples within three seconds of counters.
 
 - [Original reference frame definitions](https://github.com/qix67/comfortzone_heatpump/blob/c0a896db8163d721e373c983bc651e7863e8c28b/comfortzone_frame.h): power layout, energy/runtime scaling, clock and older controller structures.
 - [Original field meanings](https://github.com/qix67/comfortzone_heatpump/blob/c0a896db8163d721e373c983bc651e7863e8c28b/comfortzone_status.h): distinguishes heat output from compressor electrical input.

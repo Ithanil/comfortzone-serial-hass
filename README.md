@@ -33,10 +33,10 @@ installation validation.
 
 | Individual read | Default | Entities |
 | --- | --- | --- |
-| `temperature` | On | Nine temperatures, pump local clock and weekday |
-| `power` | On | Compressor heat/electrical power, auxiliary and two total outputs |
-| `counters` | On | Three energy counters and compressor/total runtime |
-| `heating_settings` | On | Curve and calculated heating setting |
+| `temperature` | On | Nine temperatures, operating demand, compressor activity, pump local clock and weekday |
+| `power` | On | Compressor heat/electrical power, compressor COP, auxiliary and two total outputs |
+| `counters` | On | Four energy counters including compressor electrical energy, and compressor/total runtime |
+| `heating_settings` | On | Curve and calculated heating setting (six curve points in diagnostics) |
 | `hot_water_settings` | On | Setpoint, hysteresis, extra setpoint and duration |
 | `calibration` | Off | TE0–TE9 calibration adjustments |
 | `ui_identity` | Off | UI software version and hardware revision code |
@@ -46,10 +46,11 @@ installation validation.
 These are individual operations, independent of the monitor's query groups.
 Selected reads create their supported entities. **Pump local clock** and
 **Compressor response** are disabled by default and can be enabled manually;
-existing entity choices are preserved. The five initial reads register 27 entities
-(26 enabled); all nine register 43 (41 enabled). Settings are read-only sensors.
+existing entity choices are preserved. The five initial reads register 31 entities
+(30 enabled); all nine register 47 (45 enabled). Settings are read-only sensors.
 The optional compressor response entity reports **Undecoded** on a valid reply,
-with exact bytes in downloadable diagnostics; no frequency/state is invented.
+with exact bytes in downloadable diagnostics. Operating demand and compressor
+activity come from the temperature/status read.
 Entity defaults do not change the selected reads or diagnostics.
 
 Existing entries retain their profile, polling enablement and explicit timing

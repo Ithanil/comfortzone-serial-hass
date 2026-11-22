@@ -60,3 +60,18 @@ already running alongside the monitor. The new reads/sensors are verified agains
 captures and fake transports; standalone live trials of the additional reads,
 extended operation, deployed frontend behavior and official HACS/hassfest checks
 remain separate validation steps. Version 0.1.0 remains unreleased.
+
+## November 22, 2026 — multi-week EX35 decoding
+
+The full integration suites pass on Python 3.14.10: **500 protocol/tools tests**
+and **54 HA runtime tests** (Home Assistant 2026.10.2). The parent repository's
+**58 tests** also pass. Checks used saved frames, fake transports or localhost.
+Ruff, translation parity and diff whitespace checks pass.
+
+The new cases cover operating demand and compressor activity, raw status bits,
+COP with auxiliary heat and at rest, and the input energy counter above 65535
+raw ticks. The temperature/status read now registers 13 entities on its own.
+HA tests check enum options, unitless COP measurements, kWh metadata, normal
+read selection and per-read updates. The existing heating-settings fixture
+exercises all six curve points. The [November fixtures](../tests/data/README.md)
+match their original datagrams byte for byte.

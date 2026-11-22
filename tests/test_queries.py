@@ -119,11 +119,13 @@ def test_arbitrary_reads_are_rejected():
                 "total_heat_output_1": 1340,
                 "total_heat_output_2": 1340,
                 "compressor_electrical_input": 400,
+                "compressor_cop": 3.35,
             },
         ),
         (
             "052000",
             {
+                "compressor_electrical_energy": 739.02,
                 "compressor_energy": 2644.08,
                 "auxiliary_energy": 393.52,
                 "hot_water_energy": 2177.64,
@@ -131,7 +133,19 @@ def test_arbitrary_reads_are_rejected():
                 "total_runtime": 317186,
             },
         ),
-        ("007202", {"heating_curve": 3.0, "calculated_heating_setting": 21.0}),
+        (
+            "007202",
+            {
+                "heating_curve": 3.0,
+                "calculated_heating_setting": 21.0,
+                "heating_curve_at_10c": 23.6,
+                "heating_curve_at_5c": 27.0,
+                "heating_curve_at_0c": 30.0,
+                "heating_curve_at_minus_5c": 32.6,
+                "heating_curve_at_minus_10c": 35.2,
+                "heating_curve_at_minus_15c": 37.7,
+            },
+        ),
         (
             "002403",
             {
@@ -189,16 +203,59 @@ def test_total_heat_output_signed_values_preserve_raw_bytes(
     }
 
 
-def test_clock_temperatures_calibration_and_unknown_operation():
+def test_november_frames_decode_compressor_ratio_and_input_counter():
+    lines = (DATA / "november-power-and-counters.hex").read_text().splitlines()
+    # One captured frame per line. Include stopped, positive input, auxiliary
+    # heating and counter readings from opposite ends of the run.
+    expected = [
+        ("compressor_cop", 7.11),
+        ("compressor_electrical_energy", 783.53),
+        ("compressor_cop", 0),
+        ("compressor_cop", 0.64),
+        ("compressor_electrical_energy", 908.98),
+    ]
+    for line, (key, value) in zip(lines, expected, strict=True):
+        readings = decode_readings(Frame(bytes.fromhex(line)))
+        field = next(f for f in readings.fields if f.key == key)
+        assert field.status == "decoded" and field.value == value
+
+
+def test_november_demand_and_activity_codes_preserve_whole_status_byte():
+    lines = (DATA / "november-status.hex").read_text().splitlines()
+    for line, (byte, demand, activity) in zip(
+        lines,
+        [
+            ("1a", "space_heating", "defrost"),
+            ("08", "idle", "stopped"),
+            ("2c", "hot_water", "running"),
+            ("3e", "space_heating_and_hot_water", "stopping"),
+            ("ba", "space_heating", "stopping"),
+        ],
+        strict=True,
+    ):
+        result = {f.key: f for f in decode_readings(Frame(bytes.fromhex(line))).fields}
+        for key, value in [("operating_mode", demand), ("compressor_state", activity)]:
+            reading = result[key]
+            assert (reading.value, reading.status, reading.offset, reading.raw_hex) == (
+                value,
+                "decoded",
+                21,
+                byte,
+            )
+
+
+def test_clock_temperatures_calibration_and_status():
     actual = fields("010400")
     assert actual["pump_clock"].value == "2026-10-24T21:27:54"
     assert actual["pump_weekday"].value == "Saturday"
     assert actual["outdoor_temperature"].value == 10.3
     assert actual["hot_water_temperature"].value == 46.9
     assert actual["hot_water_temperature"].offset == 103
-    for key in ("operating_mode", "alarm_flags", "compressor_state"):
-        assert actual[key].status == "unknown" and actual[key].value is None
-        assert actual[key].raw_hex == reply("010400").payload[11:55].hex()
+    assert actual["operating_mode"].value == "hot_water"
+    assert actual["compressor_state"].value == "running"
+    alarm = actual["alarm_flags"]
+    assert alarm.status == "unknown" and alarm.value is None
+    assert alarm.raw_hex == reply("010400").payload[11:55].hex()
     compressor = fields("01e302")["compressor_frequency"]
     assert compressor.status == "unknown" and compressor.value is None
     assert compressor.raw_hex == reply("01e302").payload.hex()

@@ -69,13 +69,13 @@ async def test_default_cycle_updates_all_five_reads_and_preserves_timing(
     coordinator = entry.runtime_data
     ids = ids_for(hass, entry)
     transport = polling_endpoint[0]
-    assert len(ids) == 27
+    assert len(ids) == 31
     clock_id = ids.pop("pump_clock")
     assert er.async_get(hass).async_get(clock_id).disabled_by is (
         er.RegistryEntryDisabler.INTEGRATION
     )
     assert hass.states.get(clock_id) is None
-    assert len(hass.states.async_all("sensor")) == 26
+    assert len(hass.states.async_all("sensor")) == 30
     assert all(hass.states.get(id).state == STATE_UNAVAILABLE for id in ids.values())
     for index, name in enumerate(DEFAULT_READ_QUERIES):
         assert len(transport.sent) == index + 1
@@ -90,8 +90,12 @@ async def test_default_cycle_updates_all_five_reads_and_preserves_timing(
         await advance(hass, freezer, 0.01)
     expected = {
         "outdoor_temperature": "10.3",
+        "operating_mode": "hot_water",
+        "compressor_state": "running",
         "compressor_heat_output": "1340",
         "compressor_electrical_input": "400",
+        "compressor_cop": "3.35",
+        "compressor_electrical_energy": "739.02",
         "compressor_energy": "2644.08",
         "compressor_runtime": "98503",
         "heating_curve": "3.0",
@@ -106,10 +110,14 @@ async def test_default_cycle_updates_all_five_reads_and_preserves_timing(
     assert power.attributes["device_class"] == "power"
     assert power.attributes["state_class"] == "measurement"
     assert power.attributes["unit_of_measurement"] == "W"
-    energy = hass.states.get(ids["compressor_energy"])
-    assert energy.attributes["device_class"] == "energy"
-    assert energy.attributes["unit_of_measurement"] == "kWh"
-    assert "state_class" not in energy.attributes
+    cop = hass.states.get(ids["compressor_cop"])
+    assert cop.attributes["state_class"] == "measurement"
+    assert "unit_of_measurement" not in cop.attributes
+    for key in ("compressor_electrical_energy", "compressor_energy"):
+        energy = hass.states.get(ids[key])
+        assert energy.attributes["device_class"] == "energy"
+        assert energy.attributes["unit_of_measurement"] == "kWh"
+        assert "state_class" not in energy.attributes
     assert "state_class" not in hass.states.get(ids["hot_water_setpoint"]).attributes
     assert coordinator.data["pump_clock"].value == "2026-10-24T21:27:54"
     assert hass.states.get(clock_id) is None
@@ -135,7 +143,7 @@ async def test_optional_reads_and_unknown_response_stay_out_of_attributes(
     entry = await entry_for(hass, read_queries=list(READS_BY_NAME), request_delay=0)
     coordinator = entry.runtime_data
     ids = ids_for(hass, entry)
-    assert len(ids) == 43
+    assert len(ids) == 47
     registry = er.async_get(hass)
     disabled = {
         key
@@ -143,7 +151,7 @@ async def test_optional_reads_and_unknown_response_stay_out_of_attributes(
         if registry.async_get(id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
     }
     assert disabled == {"pump_clock", "compressor_response"}
-    assert len(hass.states.async_all("sensor")) == 41
+    assert len(hass.states.async_all("sensor")) == 45
     for name in READS_BY_NAME:
         receive(coordinator, response(name))
         await advance(hass, freezer, 0.001)
@@ -157,8 +165,16 @@ async def test_optional_reads_and_unknown_response_stay_out_of_attributes(
         assert hass.states.get(ids[key]).state == value
     assert "compressor_frequency" not in ids
     assert "alarm_flags" not in ids
-    assert "operating_mode" not in ids
-    assert "compressor_state" not in ids
+    for key, options in (
+        (
+            "operating_mode",
+            ["idle", "space_heating", "hot_water", "space_heating_and_hot_water"],
+        ),
+        ("compressor_state", ["stopped", "defrost", "running", "stopping"]),
+    ):
+        state = hass.states.get(ids[key])
+        assert state.attributes["device_class"] == "enum"
+        assert state.attributes["options"] == options
     assert hass.states.get(ids["te1_calibration"]).attributes["device_class"] == (
         "temperature_delta"
     )
@@ -370,7 +386,7 @@ async def test_new_setup_can_disable_polling_and_uses_port_4001(hass, udp_endpoi
     entry = result["result"]
     assert entry.data["source_port"] == 4001
     assert entry.runtime_data.decoder.polling is None
-    assert len(ids_for(hass, entry)) == 27
+    assert len(ids_for(hass, entry)) == 31
 
 
 @pytest.mark.parametrize(

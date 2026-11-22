@@ -114,8 +114,8 @@ individual display confirmation. This distinction is retained here and in the
 [protocol notes](protocol.md) as research history only.
 
 The [read/entity table](../README.md#installation-and-setup) lists all supported
-reads: 27 registered entities with the default five reads (26 enabled), 43 with
-all nine (41 enabled). Optional
+reads: 31 registered entities with the default five reads (30 enabled), 47 with
+all nine (45 enabled). Optional
 `calibration`, `ui_identity`, `fan_settings` and `compressor` reads can be enabled
 independently. Pump local clock and the undecoded compressor response entity are
 disabled by default; other selected sensors, including pump weekday, are enabled.
@@ -127,17 +127,27 @@ retain their IDs/history for reselection.
 
 Metadata follows [HA sensor semantics](https://developers.home-assistant.io/docs/core/entity/sensor/):
 
+- **Operating demand** reports idle, space heating, hot water, or space heating
+  and hot water. Both demands can be present while heat goes to hot water.
+  **Compressor activity** reports stopped, defrost, running, or stopping.
+  Both sensors update from the standard temperature/status read.
 - Measured temperatures and power use measurement statistics, in °C and W.
   **Total heat output 1/2** use signed 32-bit decoding and can report negative
   values. This prevents negative bit patterns from appearing as approximately
   4.3 billion W; their physical meaning is still unresolved. See the
   [mapping notes](query-mapping.md#mapped-fields). Existing recorded spikes are
   not changed retroactively.
+- **Compressor COP** is the instantaneous ratio encoded by the pump. It reports
+  zero at zero input and can briefly read very high when input power is small.
+  For a period COP, divide the **Compressor energy counter** increase (heat
+  produced) by the **Compressor electrical energy** increase over the same period.
 - Energy counters use kWh; runtimes/durations use minutes. Energy and runtime
   reset/rollover behavior is not known, so they have no statistics state class
   yet. They retain ordinary recorder history, but energy counters are not offered
-  to the Energy dashboard. Their accounting overlap and input/output meaning
-  also remain unresolved; they must not be summed as electrical import.
+  to the Energy dashboard. The hot-water counter includes heat already counted in compressor or auxiliary
+  production. Compressor electrical energy measures only the compressor input.
+- The heating-settings reply in diagnostics includes flow targets for outdoor
+  temperatures from +10 to −15 °C in 5 °C steps.
 - Read-only settings have units without a measurement statistics class.
   Hysteresis and calibration are temperature **differences**, allowing correct
   °C/°F conversion. Fan settings are signed percentages, not actual RPM or duty.
@@ -145,9 +155,8 @@ Metadata follows [HA sensor semantics](https://developers.home-assistant.io/docs
   timezone. Clock, weekday, calibration and UI identity are diagnostic entities.
 - The optional diagnostic **Compressor response** entity, when enabled, reports **Undecoded**
   when a valid fresh compressor reply arrives. The payload and unknown fields
-  are in diagnostics. It becomes unavailable on silence; no compressor frequency,
-  mode or alarm reading is invented. Unknown status fields from the temperature
-  read likewise remain in diagnostics.
+  are in diagnostics. It becomes unavailable on silence. Compressor frequency
+  and alarm flags remain undecoded.
 
 All sensors start unavailable; no saved state is restored as a fresh measurement.
 A valid live selected frame updates its own fields only. Old sessions, replay,
